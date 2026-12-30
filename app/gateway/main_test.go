@@ -64,3 +64,22 @@ func TestWebAndHealth(t *testing.T) {
 		t.Fatalf("healthz = %d %q", rec.Code, rec.Body.String())
 	}
 }
+
+func TestMetricsEndpoint(t *testing.T) {
+	web := echo("web")
+	defer web.Close()
+	wu, _ := url.Parse(web.URL)
+	h := newHandler([]route{{"/", wu}}, quiet)
+
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "http_requests_total") || !strings.Contains(body, "http_request_duration_seconds") {
+		t.Fatalf("missing expected HTTP metrics in /metrics output")
+	}
+}
