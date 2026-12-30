@@ -1,0 +1,204 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Network with public and private routes; optional second AZ and EKS subnet tags
+Parameters:
+  NamePrefix:
+    Type: String
+  AvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+  VpcCidr:
+    Type: String
+  PublicSubnetCidr:
+    Type: String
+  PrivateSubnetCidr:
+    Type: String
+  SecondAvailabilityZone:
+    Type: String
+    Default: ''
+    Description: Set together with PublicSubnet2Cidr and PrivateSubnet2Cidr for a two-AZ VPC (EKS)
+  PublicSubnet2Cidr:
+    Type: String
+    Default: ''
+  PrivateSubnet2Cidr:
+    Type: String
+    Default: ''
+  ClusterName:
+    Type: String
+    Default: ''
+    Description: EKS cluster name for the kubernetes.io subnet tags; empty for no tags
+Conditions:
+  HasSecondAz: !Not [!Equals [!Ref SecondAvailabilityZone, '']]
+  HasCluster: !Not [!Equals [!Ref ClusterName, '']]
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-vpc'
+        - Key: ManagedBy
+          Value: CloudFormation
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-igw'
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref PublicSubnetCidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-public'
+        - !If [HasCluster, {Key: kubernetes.io/role/elb, Value: '1'}, !Ref 'AWS::NoValue']
+        - !If [HasCluster, {Key: !Sub 'kubernetes.io/cluster/${ClusterName}', Value: shared}, !Ref 'AWS::NoValue']
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref PrivateSubnetCidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-private'
+        - !If [HasCluster, {Key: kubernetes.io/role/internal-elb, Value: '1'}, !Ref 'AWS::NoValue']
+        - !If [HasCluster, {Key: !Sub 'kubernetes.io/cluster/${ClusterName}', Value: shared}, !Ref 'AWS::NoValue']
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Condition: HasSecondAz
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W1030]  # CIDR parameter defaults to '' when the second AZ is unused
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref SecondAvailabilityZone
+      CidrBlock: !Ref PublicSubnet2Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-public-2'
+        - !If [HasCluster, {Key: kubernetes.io/role/elb, Value: '1'}, !Ref 'AWS::NoValue']
+        - !If [HasCluster, {Key: !Sub 'kubernetes.io/cluster/${ClusterName}', Value: shared}, !Ref 'AWS::NoValue']
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Condition: HasSecondAz
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W1030]  # CIDR parameter defaults to '' when the second AZ is unused
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref SecondAvailabilityZone
+      CidrBlock: !Ref PrivateSubnet2Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-private-2'
+        - !If [HasCluster, {Key: kubernetes.io/role/internal-elb, Value: '1'}, !Ref 'AWS::NoValue']
+        - !If [HasCluster, {Key: !Sub 'kubernetes.io/cluster/${ClusterName}', Value: shared}, !Ref 'AWS::NoValue']
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-public-rt'
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  PublicAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+  PublicAssociation2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasSecondAz
+    Properties:
+      SubnetId: !Ref PublicSubnet2
+      RouteTableId: !Ref PublicRouteTable
+  NatEip:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-nat-eip'
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    DependsOn: GatewayAttachment
+    Properties:
+      AllocationId: !GetAtt NatEip.AllocationId
+      SubnetId: !Ref PublicSubnet
+      ConnectivityType: public
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-nat'
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${NamePrefix}-private-rt'
+  PrivateDefaultRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+  PrivateAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet
+      RouteTableId: !Ref PrivateRouteTable
+  PrivateAssociation2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasSecondAz
+    Properties:
+      SubnetId: !Ref PrivateSubnet2
+      RouteTableId: !Ref PrivateRouteTable
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+  PublicSubnetId:
+    Value: !Ref PublicSubnet
+  PrivateSubnetId:
+    Value: !Ref PrivateSubnet
+  PublicSubnet2Id:
+    Condition: HasSecondAz
+    Value: !Ref PublicSubnet2
+  PrivateSubnet2Id:
+    Condition: HasSecondAz
+    Value: !Ref PrivateSubnet2
+  InternetGatewayId:
+    Value: !Ref InternetGateway
+  NatGatewayId:
+    Value: !Ref NatGateway
+  NatPublicIp:
+    Value: !GetAtt NatEip.PublicIp
+  PublicRouteTableId:
+    Value: !Ref PublicRouteTable
+  PrivateRouteTableId:
+    Value: !Ref PrivateRouteTable
+  DefaultSecurityGroupId:
+    Value: !GetAtt Vpc.DefaultSecurityGroup
+
