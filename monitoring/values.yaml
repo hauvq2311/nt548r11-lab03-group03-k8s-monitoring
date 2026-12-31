@@ -17,6 +17,11 @@ prometheus:
 
 alertmanager:
   alertmanagerSpec:
+    alertmanagerConfigSelector:
+      matchLabels:
+        release: kube-prom
+    alertmanagerConfigMatcherStrategy:
+      type: None
     resources:
       requests:
         cpu: 50m

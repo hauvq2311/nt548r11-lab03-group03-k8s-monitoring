@@ -1,22 +1,15 @@
-aws_region          = "us-east-1"
-name                = "lab-tf"
-availability_zone   = "us-east-1a"
-vpc_cidr            = "10.10.0.0/16"
-public_subnet_cidr  = "10.10.1.0/24"
-private_subnet_cidr = "10.10.2.0/24"
-admin_cidr          = "203.0.113.10/32" # Replace; documentation address only
-ami_id              = "ami-REPLACE"
-key_name            = "lab"
-instance_type       = "t3.micro"
+aws_region              = "us-east-1"
+name                    = "lab-tf"
+eks_cluster_name        = "lab-eks-cluster"
+eks_node_instance_types = ["t3.large"]
+
 tags = {
-  Project     = "guest-book-infra"
-  Lab         = "lab"
+  Project     = "guestbook-monitoring"
+  Lab         = "lab03"
   Environment = "lab"
   ManagedBy   = "Terraform"
 }
 
-# Lab 2, task 3 (EKS); every eks_* variable has a default, override only when needed
-eks_cluster_name = "lab-eks-cluster"
 eks_tags = {
-  Task = "lab2-p3"
+  Task = "lab3-monitoring"
 }
