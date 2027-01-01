@@ -1,0 +1,45 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: guestbook-custom-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prom
+spec:
+  groups:
+    - name: guestbook.custom.rules
+      rules:
+        - alert: GuestbookGatewayDown
+          expr: kube_deployment_status_replicas_available{namespace="guestbook", deployment="gateway"} == 0
+          for: 30s
+          labels:
+            severity: critical
+            team: group03
+          annotations:
+            summary: "Guestbook gateway không có replica khả dụng"
+            description: "Deployment gateway trong namespace guestbook đã có 0 replica hoạt động quá 30 giây."
+
+        - alert: GuestbookHighErrorRate
+          expr: |
+            (
+              sum(rate(http_requests_total{namespace="guestbook", status=~"5.."}[2m]))
+              /
+              sum(rate(http_requests_total{namespace="guestbook"}[2m]))
+            ) > 0.05
+          for: 1m
+          labels:
+            severity: warning
+            team: group03
+          annotations:
+            summary: "Tỉ lệ lỗi HTTP 5xx của Guestbook vượt 5%"
+            description: "Gateway trong namespace guestbook đang có tỉ lệ lỗi 5xx là {{ $value | humanizePercentage }} trong 2 phút gần nhất."
+
+        - alert: ClusterNodeCPUHigh
+          expr: (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) * 100 > 80
+          for: 2m
+          labels:
+            severity: warning
+            team: group03
+          annotations:
+            summary: "CPU node {{ $labels.instance }} vượt ngưỡng 80%"
+            description: "Node {{ $labels.instance }} đang sử dụng {{ printf \"%.1f\" $value }}% CPU liên tục trong 2 phút."

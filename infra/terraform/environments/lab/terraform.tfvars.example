@@ -1,0 +1,15 @@
+aws_region              = "us-east-1"
+name                    = "lab-tf"
+eks_cluster_name        = "lab-eks-cluster"
+eks_node_instance_types = ["t3.large"]
+
+tags = {
+  Project     = "guestbook-monitoring"
+  Lab         = "lab03"
+  Environment = "lab"
+  ManagedBy   = "Terraform"
+}
+
+eks_tags = {
+  Task = "lab3-monitoring"
+}

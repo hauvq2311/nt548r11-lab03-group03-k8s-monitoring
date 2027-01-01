@@ -1,0 +1,38 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: group03-slack-email
+  namespace: monitoring
+  labels:
+    release: kube-prom
+spec:
+  route:
+    groupBy: ['alertname', 'severity']
+    groupWait: 10s
+    groupInterval: 30s
+    repeatInterval: 1h
+    receiver: 'slack-and-email'
+    matchers:
+      - name: team
+        value: group03
+  receivers:
+    - name: 'slack-and-email'
+      slackConfigs:
+        - apiURL:
+            name: alertmanager-secrets
+            key: slack-webhook-url
+          channel: '#alerts'
+          sendResolved: true
+          title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+          text: '{{ range .Alerts }}*Summary:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n{{ end }}'
+      emailConfigs:
+        - to: 'bahao171206@gmail.com'
+          from: 'bahao171206@gmail.com'
+          smarthost: 'smtp.gmail.com:587'
+          authUsername: 'bahao171206@gmail.com'
+          authIdentity: 'bahao171206@gmail.com'
+          authPassword:
+            name: alertmanager-secrets
+            key: smtp-password
+          requireTLS: true
+          sendResolved: true
